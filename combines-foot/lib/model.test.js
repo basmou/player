@@ -39,3 +39,15 @@ test('cotes sans marge', () => {
   assert.ok(Math.abs(sum - 1) < 1e-9);
   assert.equal(s.totals, null);
 });
+
+import { findCombo } from './target.js';
+import { allLegs } from './combos.js';
+test('combiné à cote cible', () => {
+  const legs = allLegs(demoMatches('2026-11-29', new Date('2026-11-29T08:00:00Z')));
+  for (const t of [1.5, 2, 3, 4, 5]) {
+    const c = findCombo(legs, t);
+    assert.ok(c, `cote ${t}`);
+    assert.equal(new Set(c.legs.map((l) => l.matchId)).size, c.legs.length);
+    if (c.exact) assert.ok(c.odds >= t * 0.92 && c.odds <= t * 1.12);
+  }
+});

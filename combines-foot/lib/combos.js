@@ -59,6 +59,11 @@ function combo(name, description, legs) {
   return { name, description, legs, odds, prob, ev: prob * odds - 1 };
 }
 
+// Toutes les sélections jouables du jour (une liste par issue de chaque match)
+export function allLegs(matches) {
+  return matches.flatMap(legsForMatch).filter((l) => l.odds >= 1.1 && l.odds <= 6);
+}
+
 export function buildCombos(matches) {
   const all = matches.flatMap(legsForMatch)
     .filter((l) => l.odds >= MODEL.minOdds && l.odds <= MODEL.maxOdds);
