@@ -70,10 +70,19 @@ export function demoMatches(ymd, now = new Date()) {
         kickoff: new Date(Math.ceil(now.getTime() / 3600000 + startsIn) * 3600000).toISOString(),
         home: home.team.name,
         away: away.team.name,
-        market: {
-          h2h: fakeOdds(r, truth, ['home', 'draw', 'away']),
-          totals: fakeOdds(r, truth, ['over', 'under']),
-        },
+        sportKey: 'demo',
+        market: (() => {
+          const h2h = fakeOdds(r, truth, ['home', 'draw', 'away']);
+          const totals = fakeOdds(r, truth, ['over', 'under']);
+          const byBook = {};
+          for (const b of ['betclic_fr', 'winamax_fr', 'unibet_fr', 'pmu_fr']) {
+            byBook[b] = {};
+            for (const [k, v] of Object.entries({ ...h2h, ...totals })) {
+              byBook[b][k] = Math.round(v.bestOdds * (0.94 + r() * 0.06) * 100) / 100;
+            }
+          }
+          return { h2h, totals, byBook };
+        })(),
         model: res.probs,
         factors: res.factors,
         expectedGoals: { home: res.lambdaHome, away: res.lambdaAway },

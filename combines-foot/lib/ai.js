@@ -9,7 +9,7 @@ function describe(combo, matches) {
   return combo.legs.map((l, i) => {
     const m = matches.find((x) => x.id === l.matchId);
     const factors = (m?.factors || []).map((f) => `   - ${f.label} : ${f.text}`).join('\n');
-    return `${i + 1}. ${l.match} (${l.league}) : ${l.pick} @ ${num(l.odds)} (${BOOKMAKER_LABELS[l.book] || l.book})
+    return `${i + 1}. ${l.match} (${l.league}) : ${l.pick} @ ${num(l.odds)} (${l.book ? BOOKMAKER_LABELS[l.book] || l.book : 'cote estimée'})
    Probabilité estimée ${pct(l.prob)} (cotes du marché ${pct(l.marketProb)}, modèle statistique ${l.modelProb == null ? 'indisponible' : pct(l.modelProb)})
 ${factors || '   - Pas de statistiques détaillées pour ce match.'}`;
   }).join('\n');

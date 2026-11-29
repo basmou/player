@@ -37,7 +37,57 @@ export function legsForMatch(m) {
       edge: prob * odds - 1,
     });
   }
+
+  // Double chance : pas fournie par l'API, on l'estime à partir des cotes 1N2.
+  // La cote affichée est volontairement prudente (marge du bookmaker incluse)
+  // et marquée "≈" : vérifie-la chez ton bookmaker.
+  const h = m.market?.h2h;
+  if (h) {
+    const p = Object.fromEntries(['home', 'draw', 'away'].map((k) => [k, blend(h[k].fairProb, m.model?.[k])]));
+    const mp = Object.fromEntries(['home', 'draw', 'away'].map((k) => [k, h[k].fairProb]));
+    const DC = [
+      { key: '1X', a: 'home', b: 'draw', label: `${m.home} ou nul` },
+      { key: 'X2', a: 'draw', b: 'away', label: `${m.away} ou nul` },
+      { key: '12', a: 'home', b: 'away', label: `${m.home} ou ${m.away}` },
+    ];
+    for (const d of DC) {
+      const synthetic = 1 / (1 / h[d.a].bestOdds + 1 / h[d.b].bestOdds);
+      const odds = Math.round((1 + (synthetic - 1) * 0.93) * 100) / 100;
+      const prob = p[d.a] + p[d.b];
+      legs.push({
+        matchId: m.id,
+        match: `${m.home} - ${m.away}`,
+        league: m.league,
+        kickoff: m.kickoff,
+        pick: `Double chance : ${d.label}`,
+        outcome: d.key,
+        prob,
+        marketProb: mp[d.a] + mp[d.b],
+        modelProb: m.model ? m.model[d.a] + m.model[d.b] : null,
+        odds,
+        book: null,
+        estimated: true,
+        edge: prob * odds - 1,
+      });
+    }
+  }
   return legs;
+}
+
+// Résultat d'une sélection une fois le score connu : true, false
+export function legWon(outcome, homeGoals, awayGoals) {
+  const t = homeGoals + awayGoals;
+  switch (outcome) {
+    case 'home': return homeGoals > awayGoals;
+    case 'draw': return homeGoals === awayGoals;
+    case 'away': return awayGoals > homeGoals;
+    case 'over': return t > 2.5;
+    case 'under': return t < 2.5;
+    case '1X': return homeGoals >= awayGoals;
+    case 'X2': return awayGoals >= homeGoals;
+    case '12': return homeGoals !== awayGoals;
+    default: return false;
+  }
 }
 
 function pickDistinct(sorted, n) {

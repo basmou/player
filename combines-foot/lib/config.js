@@ -7,7 +7,19 @@ export const LEAGUES = [
   { name: 'Bundesliga', oddsKey: 'soccer_germany_bundesliga', apiFootballId: 78 },
   { name: 'Ligue des champions', oddsKey: 'soccer_uefa_champs_league', apiFootballId: 2 },
   { name: 'Ligue Europa', oddsKey: 'soccer_uefa_europa_league', apiFootballId: 3 },
+  { name: 'Conference League', oddsKey: 'soccer_uefa_europa_conference_league', apiFootballId: 848 },
+  { name: 'Ligue 2', oddsKey: 'soccer_france_ligue_two', apiFootballId: 62 },
+  { name: 'Championship', oddsKey: 'soccer_efl_champ', apiFootballId: 40 },
+  { name: 'Eredivisie', oddsKey: 'soccer_netherlands_eredivisie', apiFootballId: 88 },
+  { name: 'Liga Portugal', oddsKey: 'soccer_portugal_primeira_liga', apiFootballId: 94 },
 ];
+
+// Pour limiter la consommation de crédits, on peut restreindre la liste via
+// la variable ODDS_LEAGUES (clés séparées par des virgules).
+export function activeLeagues() {
+  const only = (process.env.ODDS_LEAGUES || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return only.length ? LEAGUES.filter((l) => only.includes(l.oddsKey)) : LEAGUES;
+}
 
 export const TIMEZONE = 'Europe/Paris';
 
@@ -29,9 +41,12 @@ export const MODEL = {
   maxH2HCalls: 15, // limite d'appels API-Football par jour
 };
 
-// Cache des appels externes (secondes). Une mise à jour par jour suffit
-// à rester dans les quotas gratuits.
-export const CACHE_SECONDS = 6 * 3600;
+// Cache des appels externes (secondes).
+// Cotes : une fois par jour, pour tenir dans les 500 crédits gratuits par mois.
+// Mets ODDS_REFRESH_HOURS=3 (par exemple) si tu prends une offre payante.
+export const ODDS_CACHE_SECONDS = Number(process.env.ODDS_REFRESH_HOURS || 24) * 3600;
+export const CACHE_SECONDS = 24 * 3600;
+export const MIN_MATCHES = 10; // en dessous, on ajoute les matchs des jours suivants
 
 export function currentSeason(date = new Date()) {
   // Saison européenne : août -> mai. Novembre 2026 => saison 2026.

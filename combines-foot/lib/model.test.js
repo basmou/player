@@ -51,3 +51,20 @@ test('combiné à cote cible', () => {
     if (c.exact) assert.ok(c.odds >= t * 0.92 && c.odds <= t * 1.12);
   }
 });
+
+import { legWon, legsForMatch } from './combos.js';
+test('validation des sélections', () => {
+  assert.equal(legWon('1X', 1, 1), true);
+  assert.equal(legWon('X2', 2, 1), false);
+  assert.equal(legWon('12', 0, 0), false);
+  assert.equal(legWon('over', 2, 1), true);
+  assert.equal(legWon('under', 2, 1), false);
+});
+test('double chance estimée prudente', () => {
+  const m = demoMatches('2026-11-29', new Date('2026-11-29T08:00:00Z'))[0];
+  const legs = legsForMatch(m);
+  const dc = legs.find((l) => l.outcome === '1X');
+  const synthetic = 1 / (1 / m.market.h2h.home.bestOdds + 1 / m.market.h2h.draw.bestOdds);
+  assert.ok(dc.estimated && dc.odds < synthetic && dc.odds > 1);
+  assert.ok(Math.abs(dc.prob - (legs.find((l) => l.outcome === 'home').prob + legs.find((l) => l.outcome === 'draw').prob)) < 1e-9);
+});
