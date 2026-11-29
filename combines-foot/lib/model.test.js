@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { outcomeProbs, formScore } from './model.js';
+import { sameTeam } from './match.js';
+import { parisDayWindow } from './dates.js';
+import { buildCombos } from './combos.js';
+import { demoMatches } from './demo.js';
+import { summarizeOdds } from './oddsApi.js';
+
+test('probabilités Poisson cohérentes', () => {
+  const p = outcomeProbs(1.8, 0.9);
+  assert.ok(Math.abs(p.home + p.draw + p.away - 1) < 1e-9);
+  assert.ok(p.home > p.away);
+});
+test('forme', () => assert.equal(formScore('WWWDL'), 10 / 15));
+test('noms d’équipes', () => {
+  assert.ok(sameTeam('Paris Saint Germain', 'Paris Saint-Germain'));
+  assert.ok(sameTeam('Olympique Marseille', 'Marseille'));
+  assert.ok(sameTeam('Manchester City', 'Man City'));
+  assert.ok(!sameTeam('Manchester City', 'Manchester United'));
+  assert.ok(sameTeam('Bayern Munich', 'Bayern München'));
+});
+test('fenêtre Paris en hiver', () => {
+  assert.deepEqual(parisDayWindow('2026-11-29'), { from: '2026-11-28T23:00:00Z', to: '2026-11-29T22:59:59Z' });
+});
+test('combinés démo', () => {
+  const { combos } = buildCombos(demoMatches('2026-11-29'));
+  assert.ok(combos.length >= 2);
+  for (const c of combos) assert.equal(new Set(c.legs.map((l) => l.matchId)).size, c.legs.length);
+});
+test('cotes sans marge', () => {
+  const s = summarizeOdds({ home_team: 'A', away_team: 'B', bookmakers: [
+    { key: 'betclic_fr', markets: [{ key: 'h2h', outcomes: [{ name: 'A', price: 1.8 }, { name: 'B', price: 4.5 }, { name: 'Draw', price: 3.6 }] }] },
+    { key: 'winamax_fr', markets: [{ key: 'h2h', outcomes: [{ name: 'A', price: 1.85 }, { name: 'B', price: 4.3 }, { name: 'Draw', price: 3.5 }] }] },
+  ] });
+  assert.equal(s.h2h.home.bestOdds, 1.85);
+  assert.equal(s.h2h.home.bestBook, 'winamax_fr');
+  const sum = s.h2h.home.fairProb + s.h2h.draw.fairProb + s.h2h.away.fairProb;
+  assert.ok(Math.abs(sum - 1) < 1e-9);
+  assert.equal(s.totals, null);
+});
