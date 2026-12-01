@@ -10,7 +10,7 @@ export default async function Home() {
   try {
     data = await getDailyPicks();
   } catch (err) {
-    return <p className="alert">Impossible de charger les données : {err.message}</p>;
+    return <div className="notice warn">Impossible de charger les données : {err.message}</div>;
   }
   return (
     <App
@@ -20,7 +20,6 @@ export default async function Home() {
       warnings={data.warnings}
       legs={allLegs(data.matches)}
       matches={data.matches.map(slimMatch)}
-      aiEnabled={Boolean(process.env.ANTHROPIC_API_KEY)}
     />
   );
 }

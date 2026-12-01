@@ -68,3 +68,25 @@ test('double chance estimée prudente', () => {
   assert.ok(dc.estimated && dc.odds < synthetic && dc.odds > 1);
   assert.ok(Math.abs(dc.prob - (legs.find((l) => l.outcome === 'home').prob + legs.find((l) => l.outcome === 'draw').prob)) < 1e-9);
 });
+
+import { fitLambdas, scoreMatrix } from './markets.js';
+import { findCombos } from './target.js';
+test('ajustement des buts attendus', () => {
+  const xg = fitLambdas({ home: 0.55, draw: 0.25, away: 0.2, over: 0.52 });
+  assert.ok(xg.home > xg.away && xg.home + xg.away > 2.2 && xg.home + xg.away < 3.4);
+  const m = scoreMatrix(1.5, 1.1);
+  assert.ok(Math.abs(m.flat().reduce((a, b) => a + b, 0) - 1) < 1e-9);
+});
+test('marchés dérivés et alternatives', () => {
+  const matches = demoMatches('2026-11-29', new Date('2026-11-29T08:00:00Z'));
+  const legs = allLegs(matches);
+  assert.ok(legs.some((l) => l.outcome === 'bttsYes' && l.estimated));
+  assert.ok(legs.every((l) => ['A', 'B', 'C', 'D'].includes(l.grade)));
+  assert.equal(legWon('bttsYes', 1, 1), true);
+  assert.equal(legWon('under35', 2, 2), false);
+  for (const t of [2, 3, 5]) {
+    const list = findCombos(legs, t, { maxLegs: 4 });
+    assert.ok(list.length >= 2, `alternatives cote ${t}`);
+    for (const c of list) assert.ok(c.legs.length <= 4);
+  }
+});

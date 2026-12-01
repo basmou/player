@@ -1,4 +1,5 @@
 import { MODEL } from './config.js';
+import { deriveMarkets } from './markets.js';
 
 const OUTCOMES = [
   { key: 'home', market: 'h2h', label: (m) => `Victoire ${m.home}` },
@@ -15,27 +16,70 @@ export function blend(marketProb, modelProb) {
   return MODEL.marketWeight * marketProb + (1 - MODEL.marketWeight) * modelProb;
 }
 
+const estOdds = (fair) => Math.round((1 + (fair - 1) * 0.93) * 100) / 100;
+
+// Indice de fiabilité d'une sélection (A à D) : la probabilité, corrigée selon
+// l'accord entre bookmakers, l'accord modèle / marché et le fait que la cote
+// soit réelle ou estimée.
+export function reliability(leg, m) {
+  let s = leg.prob * 100;
+  const notes = [];
+  if (leg.estimated) { s -= 4; notes.push('cote estimée'); }
+  if (leg.modelProb != null && leg.marketProb != null) {
+    const d = Math.abs(leg.modelProb - leg.marketProb);
+    if (d > 0.08) { s -= 4; notes.push('modèle et bookmakers en désaccord'); } else if (d < 0.04) s += 2;
+  }
+  if (!leg.estimated) {
+    const implied = Object.values(m.market?.byBook || {}).map((r) => r[leg.outcome]).filter(Boolean).map((o) => 1 / o);
+    if (implied.length < 3) { s -= 3; notes.push('peu de bookmakers'); }
+    else if (Math.max(...implied) - Math.min(...implied) > 0.06) { s -= 3; notes.push('cotes dispersées'); }
+  }
+  const grade = s >= 75 ? 'A' : s >= 62 ? 'B' : s >= 50 ? 'C' : 'D';
+  return { score: Math.round(s), grade, notes };
+}
+
+function makeLeg(m, o) {
+  const leg = {
+    matchId: m.id,
+    match: `${m.home} - ${m.away}`,
+    league: m.league,
+    kickoff: m.kickoff,
+    market: o.market,
+    pick: o.pick,
+    short: o.short,
+    outcome: o.outcome,
+    prob: o.prob,
+    marketProb: o.marketProb ?? null,
+    modelProb: o.modelProb ?? null,
+    odds: o.odds,
+    fair: 1 / o.prob,
+    book: o.book ?? null,
+    estimated: Boolean(o.estimated),
+    edge: o.prob * o.odds - 1,
+  };
+  const r = reliability(leg, m);
+  leg.grade = r.grade;
+  leg.score = r.score;
+  leg.notes = r.notes;
+  return leg;
+}
+
 export function legsForMatch(m) {
   const legs = [];
   for (const o of OUTCOMES) {
     const side = m.market?.[o.market]?.[o.key];
     if (!side) continue;
-    const prob = blend(side.fairProb, m.model?.[o.key]);
-    const odds = side.bestOdds;
-    legs.push({
-      matchId: m.id,
-      match: `${m.home} - ${m.away}`,
-      league: m.league,
-      kickoff: m.kickoff,
+    legs.push(makeLeg(m, {
+      market: o.market === 'h2h' ? 'Résultat' : 'Buts',
       pick: o.label(m),
+      short: { home: '1', draw: 'N', away: '2', over: '+2,5', under: '-2,5' }[o.key],
       outcome: o.key,
-      prob,
+      prob: blend(side.fairProb, m.model?.[o.key]),
       marketProb: side.fairProb,
       modelProb: m.model?.[o.key] ?? null,
-      odds,
+      odds: side.bestOdds,
       book: side.bestBook,
-      edge: prob * odds - 1,
-    });
+    }));
   }
 
   // Double chance : pas fournie par l'API, on l'estime à partir des cotes 1N2.
@@ -44,7 +88,6 @@ export function legsForMatch(m) {
   const h = m.market?.h2h;
   if (h) {
     const p = Object.fromEntries(['home', 'draw', 'away'].map((k) => [k, blend(h[k].fairProb, m.model?.[k])]));
-    const mp = Object.fromEntries(['home', 'draw', 'away'].map((k) => [k, h[k].fairProb]));
     const DC = [
       { key: '1X', a: 'home', b: 'draw', label: `${m.home} ou nul` },
       { key: 'X2', a: 'draw', b: 'away', label: `${m.away} ou nul` },
@@ -52,23 +95,37 @@ export function legsForMatch(m) {
     ];
     for (const d of DC) {
       const synthetic = 1 / (1 / h[d.a].bestOdds + 1 / h[d.b].bestOdds);
-      const odds = Math.round((1 + (synthetic - 1) * 0.93) * 100) / 100;
-      const prob = p[d.a] + p[d.b];
-      legs.push({
-        matchId: m.id,
-        match: `${m.home} - ${m.away}`,
-        league: m.league,
-        kickoff: m.kickoff,
+      legs.push(makeLeg(m, {
+        market: 'Double chance',
         pick: `Double chance : ${d.label}`,
+        short: d.key,
         outcome: d.key,
-        prob,
-        marketProb: mp[d.a] + mp[d.b],
+        prob: p[d.a] + p[d.b],
+        marketProb: h[d.a].fairProb + h[d.b].fairProb,
         modelProb: m.model ? m.model[d.a] + m.model[d.b] : null,
-        odds,
-        book: null,
+        odds: estOdds(synthetic),
         estimated: true,
-        edge: prob * odds - 1,
-      });
+      }));
+    }
+  }
+
+  // Marchés déduits de la loi de Poisson ajustée sur les cotes
+  const d = (m.derived === undefined ? deriveMarkets(m) : m.derived)?.probs;
+  if (d) {
+    const DERIVED = [
+      ['over15', 'Buts', 'Plus de 1,5 but', '+1,5'],
+      ['under15', 'Buts', 'Moins de 1,5 but', '-1,5'],
+      ['over35', 'Buts', 'Plus de 3,5 buts', '+3,5'],
+      ['under35', 'Buts', 'Moins de 3,5 buts', '-3,5'],
+      ['bttsYes', 'Les deux équipes marquent', 'Les deux équipes marquent : oui', 'BTTS oui'],
+      ['bttsNo', 'Les deux équipes marquent', 'Les deux équipes marquent : non', 'BTTS non'],
+      ['homeScores', 'Buts par équipe', `${m.home} marque`, `${m.home.split(' ')[0]} marque`],
+      ['awayScores', 'Buts par équipe', `${m.away} marque`, `${m.away.split(' ')[0]} marque`],
+    ];
+    for (const [key, market, pick, short] of DERIVED) {
+      const prob = d[key];
+      if (!(prob > 0.02 && prob < 0.98)) continue;
+      legs.push(makeLeg(m, { market, pick, short, outcome: key, prob, odds: estOdds(1 / prob), estimated: true }));
     }
   }
   return legs;
@@ -86,6 +143,14 @@ export function legWon(outcome, homeGoals, awayGoals) {
     case '1X': return homeGoals >= awayGoals;
     case 'X2': return awayGoals >= homeGoals;
     case '12': return homeGoals !== awayGoals;
+    case 'over15': return t > 1.5;
+    case 'under15': return t < 1.5;
+    case 'over35': return t > 3.5;
+    case 'under35': return t < 3.5;
+    case 'bttsYes': return homeGoals > 0 && awayGoals > 0;
+    case 'bttsNo': return homeGoals === 0 || awayGoals === 0;
+    case 'homeScores': return homeGoals > 0;
+    case 'awayScores': return awayGoals > 0;
     default: return false;
   }
 }

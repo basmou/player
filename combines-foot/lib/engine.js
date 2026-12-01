@@ -6,6 +6,7 @@ import { analyzeMatch, leagueAverages } from './model.js';
 import { findFixture, sameTeam } from './match.js';
 import { buildCombos } from './combos.js';
 import { demoMatches } from './demo.js';
+import { deriveMarkets } from './markets.js';
 
 const NOTES = {
   season: "Statistiques détaillées indisponibles : l'offre gratuite d'API-Football ne couvre pas la saison en cours. Les probabilités viennent du consensus des bookmakers, qui reste la meilleure estimation disponible.",
@@ -30,6 +31,7 @@ export async function getDailyPicks(now = new Date()) {
     else if (matches.length) await enrichWithStats(matches, notes).catch(() => notes.add(NOTES.season));
   }
 
+  for (const m of matches) m.derived = deriveMarkets(m);
   const { combos, singles } = buildCombos(matches);
   return { mode, date: today, generatedAt: now.toISOString(), matches, combos, singles, warnings: [...notes] };
 }

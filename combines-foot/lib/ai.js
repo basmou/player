@@ -10,7 +10,7 @@ function describe(combo, matches) {
     const m = matches.find((x) => x.id === l.matchId);
     const factors = (m?.factors || []).map((f) => `   - ${f.label} : ${f.text}`).join('\n');
     return `${i + 1}. ${l.match} (${l.league}) : ${l.pick} @ ${num(l.odds)} (${l.book ? BOOKMAKER_LABELS[l.book] || l.book : 'cote estimée'})
-   Probabilité estimée ${pct(l.prob)} (cotes du marché ${pct(l.marketProb)}, modèle statistique ${l.modelProb == null ? 'indisponible' : pct(l.modelProb)})
+   Probabilité estimée ${pct(l.prob)} (${l.marketProb == null ? 'déduite des cotes 1N2 et +/-2,5 par une loi de Poisson' : `cotes du marché ${pct(l.marketProb)}, modèle statistique ${l.modelProb == null ? 'indisponible' : pct(l.modelProb)}`})
 ${factors || '   - Pas de statistiques détaillées pour ce match.'}`;
   }).join('\n');
 }
@@ -18,7 +18,7 @@ ${factors || '   - Pas de statistiques détaillées pour ce match.'}`;
 const SYSTEM = `Tu es l'analyste d'un site français d'aide à la décision pour les paris football.
 On te donne un combiné déjà calculé par un modèle probabiliste, avec les chiffres de chaque sélection.
 Écris en français, en tutoyant, pour quelqu'un qui n'est pas expert.
-- Une ligne par sélection : pourquoi elle tient, et le principal risque. Appuie-toi uniquement sur les chiffres et facteurs fournis, n'invente aucune information (blessure, actualité, composition).
+- Une ligne par sélection (s'il n'y en a qu'une, deux ou trois lignes sur elle) : pourquoi elle tient, et le principal risque. Appuie-toi uniquement sur les chiffres et facteurs fournis, n'invente aucune information (blessure, actualité, composition).
 - Puis une phrase de verdict sur le combiné entier, avec sa probabilité.
 - Termine par un rappel court qu'aucun pari n'est sûr.
 Pas de titre, pas de markdown à part des tirets. 120 mots maximum.`;
@@ -27,7 +27,7 @@ const cache = new Map(); // `${date}:${cote}` -> texte (évite de repayer le mê
 
 export async function analyseCombo({ date, target, combo, matches }) {
   const facts = describe(combo, matches);
-  const header = `Combiné pour une cote visée de ${num(target)} : cote totale ${num(combo.odds)}, probabilité estimée ${pct(combo.prob)}, espérance ${Math.round(combo.ev * 100)} %.`;
+  const header = `Combiné de ${combo.legs.length} sélection(s) : cote totale ${num(combo.odds)}, probabilité estimée ${pct(combo.prob)}, espérance ${Math.round(combo.ev * 100)} %.`;
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return { source: 'auto', text: fallbackText(combo) };
@@ -57,7 +57,9 @@ export async function analyseCombo({ date, target, combo, matches }) {
 // Analyse automatique, sans IA, à partir des mêmes chiffres
 export function fallbackText(combo) {
   const lines = combo.legs.map((l) => {
-    const agree = l.modelProb == null
+    const agree = l.marketProb == null
+      ? 'probabilité déduite des autres marchés'
+      : l.modelProb == null
       ? 'seules les cotes sont disponibles'
       : Math.abs(l.modelProb - l.marketProb) < 0.05
         ? 'le modèle et les bookmakers sont d\'accord'

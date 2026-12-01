@@ -2,187 +2,226 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { findCombo, confidence, TARGETS } from '../lib/target.js';
-import { Badge, MatchCard, Notes, book, kickoff, longDate, num, pct } from './ui.js';
+import { findCombos, TARGETS } from '../lib/target.js';
+import { useStore } from './store.js';
+import { MatchTable, OddsButton } from './odds.js';
+import { Grade, Notes, PageHead, Panel, ProbBar, cote, euro, groupLegs, hour, longDate, num, oddTxt, parisDay, pct } from './ui.js';
 
-const euros = (x) => `${num(x)} €`;
+const LEGS_MAX = [2, 3, 4, 5];
 
-function Ring({ value, tone }) {
-  const r = 52;
-  const c = 2 * Math.PI * r;
+function Kpi({ label, value, sub, tone }) {
   return (
-    <div className={`ring ${tone}`}>
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r={r} className="ring-bg" />
-        <circle cx="60" cy="60" r={r} className="ring-fg" strokeDasharray={c} strokeDashoffset={c * (1 - value)} />
-      </svg>
-      <div className="ring-label">
-        <strong>{pct(value)}</strong>
-        <span>de chances</span>
-      </div>
+    <div className="kpi">
+      <span className="kpi-l">{label}</span>
+      <b className={`kpi-v ${tone || ''}`}>{value}</b>
+      {sub && <span className="kpi-s">{sub}</span>}
     </div>
   );
 }
 
-const odd = (l) => `${l.estimated ? '≈ ' : ''}${num(l.odds)}`;
+function AiText({ state }) {
+  if (!state) return null;
+  return (
+    <div className="ai">
+      <div className="ai-h">{state.source === 'ia' ? 'Analyse IA' : 'Analyse automatique'}</div>
+      {state.loading && <div className="skel"><span /><span /><span /></div>}
+      {state.error && <p className="neg">{state.error}</p>}
+      {state.text && state.text.split('\n').filter(Boolean).map((t, i) => <p key={i}>{t.replace(/^-\s*/, '')}</p>)}
+    </div>
+  );
+}
 
-export default function App({ mode, date, generatedAt, warnings, legs, matches, aiEnabled }) {
+export default function App({ mode, date, generatedAt, warnings, legs, matches }) {
+  const store = useStore();
   const [target, setTarget] = useState(2);
-  const [stake, setStake] = useState(10);
+  const [maxLegs, setMaxLegs] = useState(4);
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [allowEst, setAllowEst] = useState(true);
+  const [leagues, setLeagues] = useState([]); // vide = toutes
+  const [opt, setOpt] = useState(0);
   const [ai, setAi] = useState({});
-  const [copied, setCopied] = useState(false);
 
-  const combo = useMemo(() => findCombo(legs, target), [legs, target]);
-  const conf = combo ? confidence(combo.prob) : null;
-  const aiState = ai[target] || {};
+  const allLeagues = useMemo(() => [...new Set(matches.map((m) => m.league))], [matches]);
+  const hasToday = matches.some((m) => parisDay(m.kickoff) === date);
+
+  const pool = useMemo(() => legs.filter((l) =>
+    (allowEst || !l.estimated)
+    && (!leagues.length || leagues.includes(l.league))
+    && (!todayOnly || parisDay(l.kickoff) === date)), [legs, allowEst, leagues, todayOnly, date]);
+
+  const combos = useMemo(() => findCombos(pool, target, { maxLegs }), [pool, target, maxLegs]);
+  const combo = combos[Math.min(opt, combos.length - 1)];
+  const sig = combo ? combo.legs.map((l) => l.matchId + l.outcome).join('|') : '';
+
   const safest = useMemo(() => {
     const seen = new Set();
-    return [...legs].filter((l) => !l.estimated && l.odds >= 1.25).sort((a, b) => b.prob - a.prob)
-      .filter((l) => (seen.has(l.matchId) ? false : seen.add(l.matchId))).slice(0, 5);
+    return [...legs].filter((l) => l.odds >= 1.2).sort((a, b) => b.score - a.score)
+      .filter((l) => (seen.has(l.matchId) ? false : seen.add(l.matchId))).slice(0, 8);
   }, [legs]);
-  const days = [...new Set(matches.map((m) => m.kickoff.slice(0, 10)))].length;
+  const values = useMemo(() => legs.filter((l) => !l.estimated && l.edge > 0.01 && l.prob >= 0.3).sort((a, b) => b.edge - a.edge).slice(0, 8), [legs]);
+  const legsByMatch = useMemo(() => groupLegs(legs), [legs]);
+  const next = matches.slice(0, 12);
+
+  function pick(fn) { setOpt(0); fn(); }
 
   async function runAi() {
-    setAi((s) => ({ ...s, [target]: { loading: true } }));
+    setAi((s) => ({ ...s, [sig]: { loading: true } }));
     try {
-      const res = await fetch(`/api/analyse?cote=${target}`);
+      const res = await fetch('/api/analyse', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ legs: combo.legs.map((l) => ({ matchId: l.matchId, outcome: l.outcome })) }),
+      });
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Erreur');
-      setAi((s) => ({ ...s, [target]: json }));
+      if (!res.ok) throw new Error(json.error || 'Analyse indisponible');
+      setAi((s) => ({ ...s, [sig]: json }));
     } catch (e) {
-      setAi((s) => ({ ...s, [target]: { error: e.message } }));
+      setAi((s) => ({ ...s, [sig]: { error: e.message } }));
     }
   }
 
-  async function copyTicket() {
-    if (!combo) return;
-    const text = [
-      `Combiné cote ${combo.estimated ? '≈ ' : ''}${num(combo.odds)} (${pct(combo.prob)} estimés)`,
-      ...combo.legs.map((l) => `• ${l.match} : ${l.pick} @ ${odd(l)}`),
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch { /* presse-papiers indisponible */ }
-  }
+  const updated = new Date(generatedAt).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
 
   return (
-    <main>
-      <div className="subbar">
-        <span>{longDate(date)} · {matches.length} matchs{days > 1 ? ' (aujourd\'hui et prochains jours)' : ''}</span>
-        <span className={`pill mode-${mode}`}>{mode === 'demo' ? 'Démo' : 'En direct'}</span>
-      </div>
+    <>
+      <PageHead title="Tableau de bord" sub={`${longDate(date)} · ${matches.length} matchs analysés · ${allLeagues.length} compétitions`}>
+        <span className={`live ${mode}`}>{mode === 'demo' ? 'Démo' : 'Données réelles'}</span>
+        <span className="muted">Mis à jour à {updated}</span>
+      </PageHead>
       <Notes warnings={warnings} mode={mode} />
 
-      <section className="panel picker">
-        <h2>Quelle cote veux-tu ?</h2>
-        <div className="chips" role="radiogroup" aria-label="Cote visée">
-          {TARGETS.map((t) => (
-            <button key={t} role="radio" aria-checked={t === target} className={`chip ${t === target ? 'on' : ''}`} onClick={() => setTarget(t)}>
-              <small>cote</small>{num(t, t % 1 ? 1 : 0)}
-            </button>
+      <div className="kpis">
+        <Kpi label="Matchs analysés" value={matches.length} sub={hasToday ? `dont ${matches.filter((m) => parisDay(m.kickoff) === date).length} aujourd'hui` : 'prochains jours'} />
+        <Kpi label="Sélection la plus sûre" value={safest[0] ? pct(safest[0].prob) : '–'} sub={safest[0] ? `${safest[0].short} · ${safest[0].match}` : ''} tone="pos" />
+        <Kpi label="Value bets détectés" value={values.length} sub="cote supérieure à la cote juste" />
+        <Kpi label="Prochain coup d'envoi" value={matches[0] ? hour(matches[0].kickoff) : '–'} sub={matches[0] ? `${matches[0].home} - ${matches[0].away}` : ''} />
+      </div>
+
+      <Panel title="Générateur de combinés" right={<span className="muted">Le combiné le plus probable pour ta cote</span>} className="gen">
+        <div className="gen-ctrl">
+          <div className="ctrl">
+            <span className="ctrl-l">Cote visée</span>
+            <div className="seg">
+              {TARGETS.map((t) => <button key={t} className={t === target ? 'on' : ''} onClick={() => pick(() => setTarget(t))}>{cote(t)}</button>)}
+            </div>
+          </div>
+          <div className="ctrl">
+            <span className="ctrl-l">Sélections max</span>
+            <div className="seg">
+              {LEGS_MAX.map((n) => <button key={n} className={n === maxLegs ? 'on' : ''} onClick={() => pick(() => setMaxLegs(n))}>{n}</button>)}
+            </div>
+          </div>
+          <div className="ctrl">
+            <span className="ctrl-l">Options</span>
+            <div className="checks">
+              <label><input type="checkbox" checked={todayOnly} disabled={!hasToday} onChange={(e) => pick(() => setTodayOnly(e.target.checked))} /> Aujourd'hui seulement</label>
+              <label><input type="checkbox" checked={allowEst} onChange={(e) => pick(() => setAllowEst(e.target.checked))} /> Cotes estimées (≈)</label>
+            </div>
+          </div>
+        </div>
+        <div className="chips">
+          <button className={!leagues.length ? 'on' : ''} onClick={() => pick(() => setLeagues([]))}>Toutes</button>
+          {allLeagues.map((lg) => (
+            <button key={lg} className={leagues.includes(lg) ? 'on' : ''}
+              onClick={() => pick(() => setLeagues((x) => (x.includes(lg) ? x.filter((y) => y !== lg) : [...x, lg])))}>{lg}</button>
           ))}
         </div>
-      </section>
 
-      {!combo ? (
-        <section className="panel empty">Pas assez de matchs à venir pour construire un combiné. Reviens un peu plus tard.</section>
-      ) : (
-        <section className="panel ticket">
-          <div className="ticket-head">
-            <Ring value={combo.prob} tone={conf.tone} />
-            <div className="ticket-sum">
-              <span className="label">Cote totale</span>
-              <span className="big-odds">{combo.estimated ? '≈' : ''}{num(combo.odds)}</span>
-              <span className={`conf ${conf.tone}`}>{conf.label}</span>
-              <label className="stake">
-                Mise
-                <input type="number" min="1" step="1" inputMode="decimal" value={stake}
-                  onChange={(e) => setStake(Math.max(0, Number(e.target.value) || 0))} />
-                €
-                <span className="gain">→ gain possible <strong>{euros(stake * combo.odds)}</strong></span>
-              </label>
+        {!combo ? (
+          <div className="empty">Aucun combiné possible avec ces filtres. Élargis les compétitions ou autorise plus de sélections.</div>
+        ) : (
+          <>
+            <div className="opts" role="tablist">
+              {combos.map((c, i) => (
+                <button key={i} role="tab" aria-selected={i === opt} className={`opt ${i === opt ? 'on' : ''}`} onClick={() => setOpt(i)}>
+                  <span className="opt-n">Option {i + 1}{i === 0 && <em>Recommandée</em>}</span>
+                  <span className="opt-v"><b>{c.estimated ? '≈' : ''}{num(c.odds)}</b><span>{pct(c.prob)}</span><Grade g={c.grade} /></span>
+                  <span className="opt-s">{c.legs.length} sélection{c.legs.length > 1 ? 's' : ''}</span>
+                </button>
+              ))}
             </div>
-          </div>
-          {!combo.exact && <p className="note">Aucun combiné ne tombe pile sur {num(target, target % 1 ? 1 : 0)} : voici le plus proche.</p>}
-          {combo.estimated && <p className="note soft">≈ : la cote double chance est estimée à partir du 1N2. Vérifie-la chez ton bookmaker.</p>}
 
-          <ol className="legs">
-            {combo.legs.map((l) => (
-              <li key={l.matchId + l.outcome}>
-                <Link href={`/match/${encodeURIComponent(l.matchId)}`} className="leg">
-                  <div className="leg-teams">
-                    <Badge name={l.match.split(' - ')[0]} />
-                    <Badge name={l.match.split(' - ')[1] || '?'} />
-                  </div>
-                  <div className="leg-main">
-                    <span className="meta">{l.league} · {kickoff(l.kickoff)}</span>
-                    <span className="match">{l.match}</span>
-                    <span className="pick">{l.pick}</span>
-                    <span className="pbar"><span style={{ width: `${l.prob * 100}%` }} /></span>
-                  </div>
-                  <div className="leg-odds">
-                    <strong>{odd(l)}</strong>
-                    <span>{pct(l.prob)}</span>
-                    <small>{book(l.book)}</small>
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ol>
+            {!combo.exact && <div className="notice">Aucun combiné ne tombe pile sur {cote(target)} avec ces filtres : voici le plus proche.</div>}
 
-          <div className="actions">
-            <button className="btn primary" onClick={runAi} disabled={aiState.loading}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7z" /></svg>
-              {aiState.loading ? 'Analyse en cours…' : 'Analyse IA du combiné'}
-            </button>
-            <button className="btn ghost" onClick={copyTicket}>{copied ? 'Copié !' : 'Copier le ticket'}</button>
-          </div>
+            <table className="tbl legs-tbl">
+              <thead>
+                <tr><th>Match</th><th>Sélection</th><th className="r">Proba</th><th className="c">Fiab.</th><th className="r">Cote juste</th><th className="r">Cote</th></tr>
+              </thead>
+              <tbody>
+                {combo.legs.map((l) => (
+                  <tr key={l.matchId + l.outcome}>
+                    <td>
+                      <Link href={`/match/${encodeURIComponent(l.matchId)}`} className="strong">{l.match}</Link>
+                      <small className="sub">{l.league} · {hour(l.kickoff)}</small>
+                    </td>
+                    <td>{l.pick}<small className="sub">{l.market}</small></td>
+                    <td className="r"><b>{pct(l.prob)}</b><ProbBar p={l.prob} /></td>
+                    <td className="c"><Grade g={l.grade} /></td>
+                    <td className="r muted">{num(l.fair)}</td>
+                    <td className="r"><OddsButton leg={l} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
 
-          {(aiState.text || aiState.error || aiState.loading) && (
-            <div className="ai">
-              <span className="ai-tag">{aiState.source === 'ia' ? 'Analyse IA (Claude)' : 'Analyse automatique'}</span>
-              {aiState.loading && <div className="shimmer"><span /><span /><span /></div>}
-              {aiState.error && <p className="err">{aiState.error}</p>}
-              {aiState.text && <div className="ai-text">{aiState.text.split('\n').filter(Boolean).map((t, i) => <p key={i}>{t.replace(/^-\s*/, '')}</p>)}</div>}
-              {!aiEnabled && aiState.text && <small className="muted">Ajoute ANTHROPIC_API_KEY dans Vercel pour une analyse rédigée par l'IA.</small>}
+            <div className="gen-foot">
+              <div className="gen-tot">
+                <div><span>Cote totale</span><b>{combo.estimated ? '≈' : ''}{num(combo.odds)}</b></div>
+                <div><span>Probabilité</span><b>{pct(combo.prob)}</b></div>
+                <div><span>Pour 10 €</span><b>{euro(10 * combo.odds)}</b></div>
+                <div><span>Perd environ</span><b className="neg">{Math.round((1 - combo.prob) * 10)} fois sur 10</b></div>
+              </div>
+              <div className="gen-act">
+                <button className="btn" onClick={runAi} disabled={ai[sig]?.loading}>{ai[sig]?.loading ? 'Analyse…' : 'Analyse IA'}</button>
+                <button className="btn primary" onClick={() => store.replace(combo.legs)}>Mettre au coupon</button>
+              </div>
             </div>
+            {combo.estimated && <p className="fine">≈ Cote estimée à partir des autres marchés : vérifie la vraie cote au tabac et corrige-la dans le coupon.</p>}
+            <AiText state={ai[sig]} />
+          </>
+        )}
+      </Panel>
+
+      <div className="grid2">
+        <Panel title="Les plus sûres du jour" right={<span className="muted">une par match</span>} flush>
+          <table className="tbl">
+            <tbody>
+              {safest.map((l) => (
+                <tr key={l.matchId + l.outcome}>
+                  <td className="w-pct"><b>{pct(l.prob)}</b><ProbBar p={l.prob} tone="pos" /></td>
+                  <td><span className="strong">{l.pick}</span><small className="sub">{l.match} · {hour(l.kickoff)}</small></td>
+                  <td className="c"><Grade g={l.grade} /></td>
+                  <td className="r"><OddsButton leg={l} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+        <Panel title="Value bets" right={<Link href="/value" className="more">Tout voir</Link>} flush>
+          {values.length === 0 ? <div className="empty">Aucune cote au-dessus de sa valeur juste pour l'instant.</div> : (
+            <table className="tbl">
+              <tbody>
+                {values.map((l) => (
+                  <tr key={l.matchId + l.outcome}>
+                    <td className="w-pct"><b className="pos">+{pct(l.edge, 1)}</b><small className="sub">espérance</small></td>
+                    <td><span className="strong">{l.pick}</span><small className="sub">{l.match} · {pct(l.prob)} · juste {num(l.fair)}</small></td>
+                    <td className="r"><OddsButton leg={l} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-        </section>
-      )}
+        </Panel>
+      </div>
 
-      {safest.length > 0 && (
-        <section className="panel">
-          <h2>Les sélections les plus probables</h2>
-          <ul className="safe">
-            {safest.map((l) => (
-              <li key={l.matchId + l.outcome}>
-                <Link href={`/match/${encodeURIComponent(l.matchId)}`}>
-                  <span className="safe-pct">{pct(l.prob)}</span>
-                  <span className="safe-main"><strong>{l.pick}</strong><small>{l.match} · {kickoff(l.kickoff)}</small></span>
-                  <span className="safe-odd">{num(l.odds)}<small>{book(l.book)}</small></span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <Panel title="Programme" right={<Link href="/matchs" className="more">Tous les matchs ({matches.length})</Link>} flush>
+        <MatchTable matches={next} legsByMatch={legsByMatch} showDay={!hasToday || matches.some((m) => parisDay(m.kickoff) !== date)} />
+      </Panel>
 
-      <section>
-        <div className="sec-head">
-          <h2 className="h2">Prochains matchs</h2>
-          <Link href="/matchs" className="more">Tout voir →</Link>
-        </div>
-        <div className="match-grid">
-          {matches.slice(0, 6).map((m) => <MatchCard key={m.id} m={m} />)}
-        </div>
-      </section>
-
-      <p className="muted small method">
-        Méthode : 65 % consensus des bookmakers (marge retirée) + 35 % modèle statistique quand les statistiques sont disponibles.
-        Mis à jour le {new Date(generatedAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}.
+      <p className="fine">
+        Méthode : consensus des bookmakers français sans leur marge (65 %) + modèle statistique (35 %) quand il est disponible.
+        Les marchés ≈ sont déduits d'une loi de Poisson ajustée sur les cotes. <Link href="/methode">En savoir plus</Link>
       </p>
-    </main>
+    </>
   );
 }
