@@ -16,7 +16,8 @@ export function blend(marketProb, modelProb) {
   return MODEL.marketWeight * marketProb + (1 - MODEL.marketWeight) * modelProb;
 }
 
-const estOdds = (fair) => Math.round((1 + (fair - 1) * 0.93) * 100) / 100;
+// Cote estimée prudente : marge type d'un point de vente (environ 10 %)
+const estOdds = (fair) => Math.round((1 + (fair - 1) * 0.9) * 100) / 100;
 
 // Indice de fiabilité d'une sélection (A à D) : la probabilité, corrigée selon
 // l'accord entre bookmakers, l'accord modèle / marché et le fait que la cote
@@ -36,6 +37,20 @@ export function reliability(leg, m) {
   }
   const grade = s >= 75 ? 'A' : s >= 62 ? 'B' : s >= 50 ? 'C' : 'D';
   return { score: Math.round(s), grade, notes };
+}
+
+// Pourquoi cette sélection tient (ou pas), en quelques mots
+function reasons(l) {
+  const w = [];
+  if (l.prob >= 0.75) w.push('Très probable');
+  else if (l.prob >= 0.6) w.push('Probable');
+  if (l.market === 'Résultat' && l.prob >= 0.55) w.push('Favori net');
+  if (!l.estimated && !l.notes.length) w.push('Bookmakers alignés');
+  if (!l.estimated) w.push('Vraie cote');
+  if (l.modelProb != null && l.marketProb != null && Math.abs(l.modelProb - l.marketProb) < 0.04) w.push('Modèle d\'accord');
+  if (l.edge > 0.01) w.push('Value');
+  if (l.estimated) w.push('Cote à vérifier');
+  return w.slice(0, 3);
 }
 
 function makeLeg(m, o) {
@@ -61,6 +76,7 @@ function makeLeg(m, o) {
   leg.grade = r.grade;
   leg.score = r.score;
   leg.notes = r.notes;
+  leg.why = reasons(leg);
   return leg;
 }
 

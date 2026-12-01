@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { simulate } from '../lib/sim.js';
 import { euro, num, pct } from './ui.js';
+import { Num } from './fx.js';
 
 // Courbe « meilleure probabilité possible pour chaque cote »
 export function Frontier({ points, idx, onPick }) {
@@ -62,7 +63,7 @@ export function Ring({ p, size = 132, label = 'de chances' }) {
         <circle cx="60" cy="60" r={r} className="ring-bg" />
         <circle cx="60" cy="60" r={r} className="ring-fg" strokeDasharray={c} strokeDashoffset={c * (1 - p)} />
       </svg>
-      <div className="ring-in"><b>{pct(p)}</b><span>{label}</span></div>
+      <div className="ring-in"><b><Num value={p} format={(x) => pct(x)} /></b><span>{label}</span></div>
     </div>
   );
 }

@@ -6,7 +6,7 @@ const POOL = 24;
 
 // Probabilité "prudente" utilisée pour classer : une cote estimée ou un
 // désaccord entre sources coûte quelques points.
-const safeProb = (l) => l.prob * (l.estimated ? 0.97 : 1) * (l.notes?.length > (l.estimated ? 1 : 0) ? 0.97 : 1);
+const safeProb = (l) => l.prob * (l.estimated ? 0.95 : 1) * (l.notes?.length > (l.estimated ? 1 : 0) ? 0.97 : 1);
 
 function search(legs, target, low, high, { maxLegs = 5, exclude = new Set() } = {}) {
   const minLegs = target < 2 ? 1 : 2; // pari simple accepté seulement pour la cote 1,5

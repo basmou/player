@@ -34,6 +34,7 @@ export function Store({ children }) {
   const [settings, setSettings] = useState({ bankroll: 100, monthlyLimit: 50 });
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [favs, setFavs] = useState([]);
 
   useEffect(() => {
     const s = read();
@@ -41,15 +42,16 @@ export function Store({ children }) {
     if (s.stake > 0) setStake(s.stake);
     if (Array.isArray(s.bets)) setBets(s.bets);
     if (s.settings) setSettings((x) => ({ ...x, ...s.settings }));
+    if (Array.isArray(s.favs)) setFavs(s.favs);
     setReady(true);
   }, []);
 
   useEffect(() => {
     if (!ready) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ items, stake, bets, settings }));
+      localStorage.setItem(KEY, JSON.stringify({ items, stake, bets, settings, favs }));
     } catch { /* stockage indisponible : on continue sans sauvegarde */ }
-  }, [ready, items, stake, bets, settings]);
+  }, [ready, items, stake, bets, settings, favs]);
 
   const notify = useCallback((text) => {
     setFlash({ text, at: Date.now() });
@@ -72,7 +74,9 @@ export function Store({ children }) {
   }, [notify]);
 
   const value = useMemo(() => ({
-    ready, items, stake, bets, settings, open, flash,
+    ready, items, stake, bets, settings, open, flash, favs,
+    isFav: (team) => favs.includes(team),
+    toggleFav: (team) => setFavs((f) => (f.includes(team) ? f.filter((x) => x !== team) : [...f, team])),
     setStake, setSettings, setOpen, notify, toggle, replace,
     has: (leg) => items.some((i) => i.key === legKey(leg)),
     remove: (key) => setItems((l) => l.filter((i) => i.key !== key)),
@@ -81,7 +85,7 @@ export function Store({ children }) {
     saveBet: (bet) => setBets((b) => [{ id: `${Date.now()}`, createdAt: new Date().toISOString(), status: 'pending', ...bet }, ...b]),
     updateBet: (id, patch) => setBets((b) => b.map((x) => (x.id === id ? { ...x, ...patch } : x))),
     deleteBet: (id) => setBets((b) => b.filter((x) => x.id !== id)),
-  }), [ready, items, stake, bets, settings, open, flash, notify, toggle, replace]);
+  }), [ready, items, stake, bets, settings, open, flash, favs, notify, toggle, replace]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -95,4 +99,14 @@ export function couponTotals(items, stake) {
   const odds = items.reduce((s, i) => s * (i.myOdds || i.odds), 1);
   const prob = items.reduce((s, i) => s * i.prob, 1);
   return { odds, prob, ev: prob * odds - 1, gain: stake * odds, n: items.length };
+}
+
+// Mise conseillée : quart de Kelly plafonné à 5 % de la cagnotte ;
+// si l'espérance est négative, 1 % maximum (« mise plaisir »).
+export function suggestedStake(prob, odds, bankroll) {
+  if (!(bankroll > 0) || !(odds > 1)) return { stake: 0, kind: 'none' };
+  const f = (prob * odds - 1) / (odds - 1);
+  const frac = f > 0 ? Math.min(0.05, f / 4) : 0.01;
+  const stake = Math.max(0.5, Math.round(bankroll * frac * 2) / 2);
+  return { stake, kind: f > 0 ? 'value' : 'fun', frac };
 }

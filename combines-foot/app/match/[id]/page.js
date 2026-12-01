@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getDailyPicks } from '../../../lib/engine.js';
 import { legsForMatch } from '../../../lib/combos.js';
-import { OddsButton } from '../../odds.js';
+import { OddsButton, Star, Until } from '../../odds.js';
 import { BOOKS, Grade, Panel, ProbBar, blended, kickoff, num, pct } from '../../ui.js';
 
 export const revalidate = 1800;
@@ -46,13 +46,13 @@ export default async function MatchPage({ params }) {
       <Link href="/matchs" className="back">← Tous les matchs</Link>
 
       <section className="panel mhero">
-        <div className="mh-meta">{m.league} · {kickoff(m.kickoff)}</div>
+        <div className="mh-meta">{m.league} · {kickoff(m.kickoff)} <Until iso={m.kickoff} /></div>
         <div className="mh-teams">
-          <div className="mh-team"><b>{m.home}</b><span>Domicile</span></div>
+          <div className="mh-team"><b>{m.home} <Star team={m.home} /></b><span>Domicile</span></div>
           <div className="mh-mid">
             {d && <div className="mh-xg"><b>{num(d.xg.home, 1)}</b><span>buts attendus</span><b>{num(d.xg.away, 1)}</b></div>}
           </div>
-          <div className="mh-team r"><b>{m.away}</b><span>Extérieur</span></div>
+          <div className="mh-team r"><b><Star team={m.away} /> {m.away}</b><span>Extérieur</span></div>
         </div>
         <div className="mh-probs">
           <div><span>1</span><b>{pct(p[0])}</b></div>

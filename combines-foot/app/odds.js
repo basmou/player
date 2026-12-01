@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useStore } from './store.js';
 import { Grade, Split3, hour, num, pct } from './ui.js';
 
@@ -27,6 +28,7 @@ const COLS = [['home', '1'], ['draw', 'N'], ['away', '2'], ['over', '+2,5'], ['u
 
 // Tableau dense des matchs, groupés par compétition
 export function MatchTable({ matches, legsByMatch, groupBy = 'league', showDay }) {
+  const s = useStore();
   const groups = new Map();
   for (const m of matches) {
     const k = groupBy === 'league' ? m.league : groupBy;
@@ -56,8 +58,8 @@ export function MatchTable({ matches, legsByMatch, groupBy = 'league', showDay }
                   {hour(m.kickoff)}
                 </span>
                 <Link href={`/match/${encodeURIComponent(m.id)}`} className="c-match">
-                  <span>{m.home}</span>
-                  <span>{m.away}</span>
+                  <span>{m.home}{s?.isFav(m.home) && <i className="fav-dot" title="Favori" />}</span>
+                  <span>{m.away}{s?.isFav(m.away) && <i className="fav-dot" title="Favori" />}</span>
                   {groupBy !== 'league' && <small>{m.league}</small>}
                 </Link>
                 <span className="c-prob"><Split3 m={m} /></span>
@@ -77,4 +79,30 @@ export function MatchTable({ matches, legsByMatch, groupBy = 'league', showDay }
       ))}
     </div>
   );
+}
+
+export function Star({ team }) {
+  const s = useStore();
+  const on = s?.isFav(team);
+  return (
+    <button type="button" className={`star ${on ? 'on' : ''}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); s?.toggleFav(team); }} aria-pressed={on} aria-label={on ? `Retirer ${team} des favoris` : `Ajouter ${team} aux favoris`} title="Équipe favorite">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
+    </button>
+  );
+}
+
+// « dans 2 h 15 », calculé seulement dans le navigateur
+export function Until({ iso }) {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  if (now == null) return null;
+  const m = Math.round((Date.parse(iso) - now) / 60000);
+  if (m <= 0) return <span className="until live">en cours</span>;
+  if (m < 60) return <span className="until soon">dans {m} min</span>;
+  if (m < 24 * 60) return <span className="until">dans {Math.floor(m / 60)} h {String(m % 60).padStart(2, '0')}</span>;
+  return null;
 }

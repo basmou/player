@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { couponTotals, useStore } from './store.js';
+import { couponTotals, suggestedStake, useStore } from './store.js';
 import { Grade, book, euro, hour, num, pct } from './ui.js';
 import { gradeOf } from '../lib/target.js';
 
@@ -33,6 +33,7 @@ export default function Coupon() {
   const started = s.items.filter((i) => Date.parse(i.kickoff) <= now);
   const weakest = [...s.items].sort((a, b) => a.prob - b.prob)[0];
   const estimated = s.items.filter((i) => i.estimated && !i.myOdds).length;
+  const sug = suggestedStake(t.prob, t.odds, s.settings.bankroll);
 
   async function analyse() {
     setAi({ loading: true });
@@ -132,6 +133,12 @@ export default function Coupon() {
             <div className="quick">
               {[2, 5, 10, 20].map((v) => <button key={v} className={s.stake === v ? 'on' : ''} onClick={() => s.setStake(v)}>{v} €</button>)}
             </div>
+            {sug.kind !== 'none' && (
+              <div className="kelly">
+                <span>Mise conseillée <b>{euro(sug.stake)}</b><small>{sug.kind === 'value' ? 'quart de Kelly, cote au-dessus de sa valeur' : `espérance négative : 1 % de ta cagnotte (${euro(s.settings.bankroll)}) max`}</small></span>
+                {s.stake !== sug.stake && <button className="link" onClick={() => s.setStake(sug.stake)}>Appliquer</button>}
+              </div>
+            )}
             <div className="gain"><span>Gain potentiel</span><b>{euro(t.gain)}</b></div>
           </div>
 

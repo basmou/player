@@ -3,10 +3,16 @@ import Link from 'next/link';
 import Nav, { TabBar } from './Nav.js';
 import Coupon from './Coupon.js';
 import { Store } from './store.js';
+import { GlassFx } from './fx.js';
+import localFont from 'next/font/local';
+
+const inter = localFont({ src: './fonts/Inter.woff2', variable: '--font-inter', weight: '400 800', display: 'swap' });
 
 export const metadata = {
   title: 'Tribune · Analyse et combinés football',
   description: 'Aide à la décision pour les paris football : probabilités, combinés, simulateur, value bets et suivi de tes paris.',
+  appleWebApp: { capable: true, title: 'Tribune', statusBarStyle: 'black-translucent' },
+  icons: { apple: '/apple-touch-icon.png' },
 };
 
 export const viewport = { themeColor: '#060a1a', viewportFit: 'cover' };
@@ -26,7 +32,7 @@ function Logo() {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
+    <html lang="fr" className={inter.variable}>
       <body>
         <div className="bg" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /><i className="b4" /></div>
         <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
@@ -37,6 +43,7 @@ export default function RootLayout({ children }) {
           </filter>
         </svg>
         <Store>
+          <GlassFx />
           <header className="top">
             <div className="top-in glass">
               <Link href="/" className="brand">

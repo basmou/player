@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { FRONTIER, findCombos } from '../lib/target.js';
 import { applyIntent, parseIntent } from '../lib/intent.js';
 import { useStore } from './store.js';
-import { MatchTable, OddsButton } from './odds.js';
+import { MatchTable, OddsButton, Until } from './odds.js';
 import { Frontier, Ring, Simulator } from './viz.js';
+import { Num, Seg } from './fx.js';
 import { Grade, Notes, ProbBar, cote, euro, groupLegs, hour, longDate, num, parisDay, pct } from './ui.js';
 
 const EXAMPLES = ['cote 3 premier league sans nul', '2 matchs sûrs ce soir', 'x5 que des buts', 'cote 2 sans cote estimée', 'grosse cote liga'];
@@ -131,13 +132,25 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
             : EXAMPLES.slice(0, 4).map((e) => <button key={e} className="tag" onClick={() => { setQ(e); run(e); }}>{e}</button>)}
         </div>
 
+        <div className="presets">
+          {[['Sûr', 1.5], ['Équilibré', 2.5], ['Audacieux', 5]].map(([name, tg]) => {
+            const k = FRONTIER.indexOf(tg);
+            const c = points[k]?.combo;
+            return (
+              <button key={name} className={`preset ${idx === k ? 'on' : ''}`} onClick={() => { setIdx(k); setOpt(0); }} disabled={!c}>
+                <span>{name}</span>
+                <b>{c === undefined ? '…' : c ? num(c.odds) : '–'}</b>
+                <small>{c ? `${pct(c.prob)} · ${c.legs.length} sél.` : c === undefined ? 'calcul' : 'indisponible'}</small>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="studio-grid">
           <div className="studio-l">
             <div className="row-h">
               <h2>Meilleure chance possible pour chaque cote</h2>
-              <div className="seg glass-seg" aria-label="Sélections max">
-                {[2, 3, 4, 5].map((n) => <button key={n} className={n === maxLegs ? 'on' : ''} onClick={() => { setMaxLegs(n); setOpt(0); }}>{n} max</button>)}
-              </div>
+              <Seg label="Sélections max" value={maxLegs} onChange={(n) => { setMaxLegs(n); setOpt(0); }} options={[2, 3, 4, 5].map((n) => ({ value: n, label: `${n} max` }))} />
             </div>
             <Frontier points={points} idx={idx} onPick={(i) => { setIdx(i); setOpt(0); }} />
             <div className="slider">
@@ -160,15 +173,13 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
                   <Ring p={combo.prob} />
                   <div className="verdict-n">
                     <span className="lbl">Cote totale</span>
-                    <b className="big">{combo.estimated ? '≈' : ''}{num(combo.odds)}</b>
+                    <b className="big">{combo.estimated ? '≈' : ''}<Num value={combo.odds} format={(x) => num(x)} /></b>
                     <span className="sub2"><Grade g={combo.grade} /> {combo.legs.length} sélection{combo.legs.length > 1 ? 's' : ''}</span>
-                    <span className="sub2">{euro(store.stake)} → <b>{euro(store.stake * combo.odds)}</b></span>
+                    <span className="sub2">{euro(store.stake)} → <b><Num value={store.stake * combo.odds} format={(x) => euro(x)} /></b></span>
                   </div>
                 </div>
                 {alts.length > 1 && (
-                  <div className="seg glass-seg full">
-                    {alts.map((c, i) => <button key={i} className={i === opt ? 'on' : ''} onClick={() => setOpt(i)}>{i === 0 ? 'Meilleur' : `Alt. ${i}`} {pct(c.prob)}</button>)}
-                  </div>
+                  <Seg className="full" label="Variantes" value={Math.min(opt, alts.length - 1)} onChange={setOpt} options={alts.map((c, i) => ({ value: i, label: `${i === 0 ? 'Meilleur' : `Alt. ${i}`} ${pct(c.prob)}` }))} />
                 )}
                 <div className="act">
                   <button className="btn glass-btn" onClick={runAi} disabled={ai[sig]?.loading}><Spark /> {ai[sig]?.loading ? 'Analyse…' : 'Analyse IA'}</button>
@@ -188,7 +199,8 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
                   <div className="leg-main">
                     <Link href={`/match/${encodeURIComponent(l.matchId)}`} className="leg-m">{l.match}</Link>
                     <span className="leg-p">{l.pick}</span>
-                    <span className="leg-meta">{l.league} · {hour(l.kickoff)} · cote juste {num(l.fair)}</span>
+                    <span className="leg-meta">{l.league} · {hour(l.kickoff)} <Until iso={l.kickoff} /> · cote juste {num(l.fair)}</span>
+                    <span className="why">{l.why?.map((w) => <i key={w} className={w === 'Cote à vérifier' ? 'warn' : ''}>{w}</i>)}</span>
                   </div>
                   <div className="leg-pr"><b>{pct(l.prob)}</b><ProbBar p={l.prob} tone="pos" /></div>
                   <Grade g={l.grade} />
@@ -207,7 +219,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
         <section className="glass card">
           <header className="card-h">
             <div><h2>Simulateur</h2><p>Ce combiné joué {bets} fois, 1 000 saisons simulées, mise {euro(store.stake)}, bankroll {euro(store.settings.bankroll)}</p></div>
-            <div className="seg glass-seg">{[20, 50, 100].map((n) => <button key={n} className={n === bets ? 'on' : ''} onClick={() => setBets(n)}>{n} paris</button>)}</div>
+            <Seg label="Nombre de paris" value={bets} onChange={setBets} options={[20, 50, 100].map((n) => ({ value: n, label: `${n} paris` }))} />
           </header>
           <Simulator prob={combo.prob} odds={combo.odds} stake={Math.max(1, store.stake)} bankroll={Math.max(store.stake, store.settings.bankroll)} bets={bets} />
           <p className="fine">Zone claire : 80 % des saisons. Ligne : la saison médiane. Les lignes fines : quelques saisons au hasard. Avec une espérance négative, la courbe descend sur la durée : c'est la marge du bookmaker.</p>
