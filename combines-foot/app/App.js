@@ -10,15 +10,15 @@ import { Frontier, Ring, Simulator } from './viz.js';
 import { Num, Seg } from './fx.js';
 import { Grade, Notes, ProbBar, cote, euro, groupLegs, hour, longDate, num, parisDay, pct } from './ui.js';
 
-const EXAMPLES = ['cote 3 premier league sans nul', '2 matchs sûrs ce soir', 'x5 que des buts', 'cote 2 sans cote estimée', 'grosse cote liga'];
-const EMPTY = { leagues: [], markets: null, noDraw: false, allowEst: true, todayOnly: false, safe: false, chips: [] };
+const EXAMPLES = ['cote 3 premier league sans nul', '2 matchs ce soir', 'cote 2 liga', 'cote 5'];
+const EMPTY = { leagues: [], markets: null, noDraw: false, allowEst: false, todayOnly: false, safe: false, chips: [] };
 const nearest = (t) => FRONTIER.reduce((b, v, i) => (Math.abs(Math.log(v / t)) < Math.abs(Math.log(FRONTIER[b] / t)) ? i : b), 0);
 
 function AiText({ state }) {
   if (!state) return null;
   return (
     <div className="ai glass-inset">
-      <div className="ai-h"><Spark /> {state.source === 'ia' ? 'Analyse IA' : 'Analyse automatique'}</div>
+      <div className="ai-h">Analyse</div>
       {state.loading && <div className="skel"><span /><span /><span /></div>}
       {state.error && <p className="neg">{state.error}</p>}
       {state.text && state.text.split('\n').filter(Boolean).map((t, i) => <p key={i}>{t.replace(/^-\s*/, '')}</p>)}
@@ -26,7 +26,7 @@ function AiText({ state }) {
   );
 }
 
-export const Spark = () => <svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><path d="M12 2l2.1 6.4L20.5 10l-6.4 2.1L12 18.5l-2.1-6.4L3.5 10l6.4-1.6z" /></svg>;
+const Search = () => <svg viewBox="0 0 24 24" className="ico" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>;
 
 export default function App({ mode, date, generatedAt, warnings, legs, matches }) {
   const store = useStore();
@@ -40,6 +40,9 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
   const [bets, setBets] = useState(50);
   const [ph, setPh] = useState(0);
   const input = useRef(null);
+  const [guide, setGuide] = useState(false);
+  useEffect(() => { try { setGuide(!localStorage.getItem('tribune.guide')); } catch { /* rien */ } }, []);
+  const closeGuide = () => { setGuide(false); try { localStorage.setItem('tribune.guide', '1'); } catch { /* rien */ } };
 
   const allLeagues = useMemo(() => [...new Set(matches.map((m) => m.league))], [matches]);
   const hasToday = matches.some((m) => parisDay(m.kickoff) === date);
@@ -76,7 +79,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
 
   const safest = useMemo(() => {
     const seen = new Set();
-    return [...legs].filter((l) => l.odds >= 1.2).sort((a, b) => b.score - a.score)
+    return [...legs].filter((l) => l.odds >= 1.2 && !l.estimated).sort((a, b) => b.score - a.score)
       .filter((l) => (seen.has(l.matchId) ? false : seen.add(l.matchId))).slice(0, 6);
   }, [legs]);
   const values = useMemo(() => legs.filter((l) => !l.estimated && l.edge > 0.01 && l.prob >= 0.3).sort((a, b) => b.edge - a.edge).slice(0, 6), [legs]);
@@ -84,7 +87,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
 
   function run(text) {
     const it = parseIntent(text, allLeagues);
-    setF({ ...EMPTY, ...it, allowEst: it.allowEst !== false });
+    setF({ ...EMPTY, ...it, allowEst: Boolean(f.allowEst && it.allowEst !== false) });
     if (it.maxLegs) setMaxLegs(it.maxLegs);
     if (it.target) setIdx(nearest(it.target));
     setOpt(0);
@@ -113,17 +116,27 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
       <div className="hello">
         <div>
           <span className="eyebrow">{longDate(date)}</span>
-          <h1>Ton combiné, <em>calculé</em>.</h1>
-          <p>{matches.length} matchs passés au crible · {allLeagues.length} compétitions · mis à jour à {updated}</p>
+          <h1>Combinés du jour</h1>
+          <p>{matches.length} matchs · {allLeagues.length} compétitions · cotes relevées à {updated}</p>
         </div>
-        <span className={`pill ${mode}`}><i />{mode === 'demo' ? 'Démo' : 'Cotes en direct'}</span>
       </div>
       <Notes warnings={warnings} mode={mode} />
 
+      {guide && (
+        <section className="glass guide">
+          <ol>
+            <li><b>Choisis ta cote</b><span>avec les raccourcis, le curseur, ou en l'écrivant</span></li>
+            <li><b>Mets au coupon</b><span>ou ajoute toi-même des cotes en cliquant dessus</span></li>
+            <li><b>Joue au tabac</b><span>imprime ou recopie le ticket, corrige les cotes si besoin</span></li>
+          </ol>
+          <button className="btn" onClick={closeGuide}>Compris</button>
+        </section>
+      )}
+
       <section className="glass studio">
         <form className="cmd" onSubmit={(e) => { e.preventDefault(); run(q); }}>
-          <Spark />
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Essaie : « ${EXAMPLES[ph]} »`} aria-label="Décris le combiné que tu veux" />
+          <Search />
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ex. : ${EXAMPLES[ph]}`} aria-label="Décris le combiné que tu veux" />
           {q && <button type="button" className="cmd-x" onClick={() => { setQ(''); setF(EMPTY); }} aria-label="Effacer">×</button>}
           <button type="submit" className="cmd-go">Générer</button>
         </form>
@@ -159,7 +172,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
             </div>
             <div className="toggles">
               <label className="switch"><input type="checkbox" checked={f.todayOnly} disabled={!hasToday} onChange={(e) => setF({ ...f, todayOnly: e.target.checked })} /><i />Aujourd'hui seulement</label>
-              <label className="switch"><input type="checkbox" checked={f.allowEst} onChange={(e) => setF({ ...f, allowEst: e.target.checked })} /><i />Cotes estimées ≈</label>
+              <label className="switch"><input type="checkbox" checked={f.allowEst} onChange={(e) => setF({ ...f, allowEst: e.target.checked })} /><i />Autres paris (cotes ≈)</label>
               <label className="switch"><input type="checkbox" checked={f.noDraw} onChange={(e) => setF({ ...f, noDraw: e.target.checked })} /><i />Sans nul</label>
             </div>
           </div>
@@ -182,7 +195,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
                   <Seg className="full" label="Variantes" value={Math.min(opt, alts.length - 1)} onChange={setOpt} options={alts.map((c, i) => ({ value: i, label: `${i === 0 ? 'Meilleur' : `Alt. ${i}`} ${pct(c.prob)}` }))} />
                 )}
                 <div className="act">
-                  <button className="btn glass-btn" onClick={runAi} disabled={ai[sig]?.loading}><Spark /> {ai[sig]?.loading ? 'Analyse…' : 'Analyse IA'}</button>
+                  <button className="btn glass-btn" onClick={runAi} disabled={ai[sig]?.loading}>{ai[sig]?.loading ? 'Analyse…' : 'Analyser'}</button>
                   <button className="btn primary" onClick={() => store.replace(combo.legs)}>Mettre au coupon</button>
                 </div>
               </>
@@ -209,7 +222,7 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
               ))}
             </ul>
             {!combo.exact && <p className="fine">Aucun combiné ne tombe pile sur {cote(target)} : voici le plus proche.</p>}
-            {combo.estimated && <p className="fine">≈ cote estimée : vérifie la vraie cote au tabac et corrige-la dans le coupon.</p>}
+            {combo.estimated && <p className="fine">≈ cote estimée, à vérifier au tabac.</p>}
             <AiText state={ai[sig]} />
           </>
         )}
@@ -218,11 +231,11 @@ export default function App({ mode, date, generatedAt, warnings, legs, matches }
       {combo && (
         <section className="glass card">
           <header className="card-h">
-            <div><h2>Simulateur</h2><p>Ce combiné joué {bets} fois, 1 000 saisons simulées, mise {euro(store.stake)}, bankroll {euro(store.settings.bankroll)}</p></div>
+            <div><h2>Simulateur</h2><p>Ce combiné joué {bets} fois à {euro(store.stake)}, cagnotte de départ {euro(store.settings.bankroll)}</p></div>
             <Seg label="Nombre de paris" value={bets} onChange={setBets} options={[20, 50, 100].map((n) => ({ value: n, label: `${n} paris` }))} />
           </header>
           <Simulator prob={combo.prob} odds={combo.odds} stake={Math.max(1, store.stake)} bankroll={Math.max(store.stake, store.settings.bankroll)} bets={bets} />
-          <p className="fine">Zone claire : 80 % des saisons. Ligne : la saison médiane. Les lignes fines : quelques saisons au hasard. Avec une espérance négative, la courbe descend sur la durée : c'est la marge du bookmaker.</p>
+          <p className="fine">Ligne verte : cas médian. Zone claire : 8 cas sur 10.</p>
         </section>
       )}
 

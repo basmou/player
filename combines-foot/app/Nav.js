@@ -14,6 +14,8 @@ const I = {
   wallet: <><rect x="3" y="6" width="18" height="14" rx="2.5" /><path d="M3 10h18M16 15h2" /></>,
   history: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   book: <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5" />,
+  calc: <><rect x="5" y="3" width="14" height="18" rx="2.5" /><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01" /></>,
+  compare: <path d="M7 4v16M17 4v16M4 8h6M14 14h6" />,
   more: <><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></>,
   ticket: <><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z" /><path d="M10 5v12" strokeDasharray="2 2" /></>,
 };
@@ -23,7 +25,9 @@ const LINKS = [
   { href: '/', label: 'Studio', icon: 'home' },
   { href: '/matchs', label: 'Matchs', icon: 'list', also: '/match/' },
   { href: '/explorer', label: 'Explorer', icon: 'cards' },
+  { href: '/cotes', label: 'Cotes', icon: 'compare' },
   { href: '/value', label: 'Value', icon: 'value' },
+  { href: '/outils', label: 'Outils', icon: 'calc' },
   { href: '/mes-paris', label: 'Mes paris', icon: 'wallet' },
   { href: '/historique', label: 'Historique', icon: 'history' },
   { href: '/methode', label: 'Méthode', icon: 'book' },
@@ -51,8 +55,9 @@ export function TabBar() {
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [path]);
   const t = couponTotals(s.items, s.stake);
-  const tabs = [LINKS[0], LINKS[1], LINKS[2], LINKS[4]];
-  const extra = [LINKS[3], LINKS[5], LINKS[6]];
+  const by = Object.fromEntries(LINKS.map((l) => [l.href, l]));
+  const tabs = ['/', '/matchs', '/explorer', '/mes-paris'].map((h) => by[h]);
+  const extra = ['/cotes', '/value', '/outils', '/historique', '/methode'].map((h) => by[h]);
   const moreOn = extra.some((l) => isOn(path, l));
   const [ref, style, ready] = useThumb('.on', [path, more]);
   return (

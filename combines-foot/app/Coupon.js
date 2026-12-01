@@ -9,7 +9,7 @@ function AiBox({ state }) {
   if (!state) return null;
   return (
     <div className="ai glass-inset">
-      <div className="ai-h">{state.source === 'ia' ? 'Analyse IA' : 'Analyse automatique'}</div>
+      <div className="ai-h">Analyse</div>
       {state.loading && <div className="skel"><span /><span /><span /></div>}
       {state.error && <p className="neg">{state.error}</p>}
       {state.text && state.text.split('\n').filter(Boolean).map((t, i) => <p key={i}>{t.replace(/^-\s*/, '')}</p>)}
@@ -148,7 +148,7 @@ export default function Coupon() {
               <button className="btn" onClick={() => window.print()}>Imprimer le ticket</button>
               <button className="btn" onClick={share}>{shared ? 'Copié' : 'Partager'}</button>
             </div>
-            <button className="btn ghost" onClick={analyse} disabled={ai?.loading}>{ai?.loading ? 'Analyse…' : 'Analyse IA du coupon'}</button>
+            <button className="btn ghost" onClick={analyse} disabled={ai?.loading}>{ai?.loading ? 'Analyse…' : 'Analyser le coupon'}</button>
           </div>
           <AiBox state={ai} />
           <p className="slip-legal">Probabilités estimées, aucun gain garanti. Ce site ne prend aucun pari.</p>

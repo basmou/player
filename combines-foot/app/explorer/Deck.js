@@ -39,9 +39,9 @@ export default function Deck({ cards }) {
     <div className="explorer">
       <div className="hello compact">
         <div>
-          <span className="eyebrow">Explorer</span>
-          <h1>Glisse à droite pour <em>garder</em>.</h1>
-          <p>Les {cards.length} meilleures sélections du moment, de la plus fiable à la moins fiable. À gauche pour passer.</p>
+          <span className="eyebrow">Glisse à droite pour garder, à gauche pour passer</span>
+          <h1>Explorer</h1>
+          <p>{cards.length} paris, du plus sûr au moins sûr.</p>
         </div>
       </div>
 

@@ -76,7 +76,7 @@ export function Notes({ warnings = [], mode }) {
   return (
     <>
       {mode === 'demo' && (
-        <div className="notice warn"><strong>Mode démo.</strong> Équipes, cotes et statistiques fictives. Ajoute la clé ODDS_API_KEY dans Vercel pour les vraies données.</div>
+        <div className="notice warn"><strong>Mode test local.</strong> Données d'essai, jamais affichées sur le site en ligne.</div>
       )}
       {warnings.map((w) => <div key={w} className="notice">{w}</div>)}
     </>

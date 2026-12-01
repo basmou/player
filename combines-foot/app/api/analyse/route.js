@@ -2,7 +2,7 @@ import { getDailyPicks } from '../../../lib/engine.js';
 import { allLegs } from '../../../lib/combos.js';
 import { analyseCombo } from '../../../lib/ai.js';
 
-// POST /api/analyse { legs: [{ matchId, outcome }] } : analyse IA d'un combiné.
+// POST /api/analyse { legs: [{ matchId, outcome }] } : analyse écrite d'un combiné.
 // Les chiffres sont recalculés côté serveur : le navigateur n'envoie que les sélections.
 export async function POST(request) {
   let body;

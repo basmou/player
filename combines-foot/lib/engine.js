@@ -9,7 +9,7 @@ import { demoMatches } from './demo.js';
 import { deriveMarkets } from './markets.js';
 
 const NOTES = {
-  season: "Statistiques détaillées indisponibles : l'offre gratuite d'API-Football ne couvre pas la saison en cours. Les probabilités viennent du consensus des bookmakers, qui reste la meilleure estimation disponible.",
+  season: "Statistiques d'équipe de la saison indisponibles : les probabilités viennent des cotes des bookmakers.",
   noFootball: "Statistiques détaillées désactivées (pas de clé API-Football). Les probabilités viennent du consensus des bookmakers.",
   quota: "Le quota The Odds API est épuisé ou la clé est invalide : certaines cotes manquent. Vérifie ton compte sur the-odds-api.com.",
 };
@@ -21,9 +21,14 @@ export async function getDailyPicks(now = new Date()) {
   let matches;
   let mode;
 
-  if (!keys.odds || keys.forcedDemo) {
+  if (keys.forcedDemo) {
+    // Uniquement pour les tests en local (DEMO_MODE=true) : jamais en production
     mode = 'demo';
     matches = demoMatches(today, now);
+  } else if (!keys.odds) {
+    mode = 'nokey';
+    matches = [];
+    notes.add('Clé ODDS_API_KEY absente : ajoute-la dans Vercel pour afficher les matchs.');
   } else {
     mode = 'live';
     matches = await liveMatches(now, today, notes);
