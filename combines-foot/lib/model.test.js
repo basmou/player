@@ -90,3 +90,20 @@ test('marchés dérivés et alternatives', () => {
     for (const c of list) assert.ok(c.legs.length <= 4);
   }
 });
+
+import { parseIntent } from './intent.js';
+import { simulate } from './sim.js';
+test('barre de commande', () => {
+  const i = parseIntent('Cote 3 premier league sans nul ce soir', ['Premier League', 'Ligue 1']);
+  assert.equal(i.target, 3);
+  assert.deepEqual(i.leagues, ['Premier League']);
+  assert.ok(i.noDraw && i.todayOnly);
+  assert.equal(parseIntent('2 matchs sûrs').maxLegs, 2);
+  assert.equal(parseIntent('x4,5 que des buts').target, 4.5);
+});
+test('simulateur', () => {
+  const s = simulate({ prob: 0.5, odds: 2, bets: 40, runs: 400 });
+  assert.equal(s.bands.length, 41);
+  assert.ok(s.positive > 0.2 && s.positive < 0.8);
+  assert.ok(s.bands[40].p10 <= s.bands[40].p90);
+});

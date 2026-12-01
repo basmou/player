@@ -8,7 +8,7 @@ import { gradeOf } from '../lib/target.js';
 function AiBox({ state }) {
   if (!state) return null;
   return (
-    <div className="ai">
+    <div className="ai glass-inset">
       <div className="ai-h">{state.source === 'ia' ? 'Analyse IA' : 'Analyse automatique'}</div>
       {state.loading && <div className="skel"><span /><span /><span /></div>}
       {state.error && <p className="neg">{state.error}</p>}
@@ -120,7 +120,7 @@ export default function Coupon() {
             <div><span>Cote totale</span><b>{num(t.odds)}</b></div>
             <div><span>Probabilité estimée</span><b>{pct(t.prob)} <Grade g={gradeOf(t.prob)} /></b></div>
             <div><span>Espérance</span><b className={t.ev >= 0 ? 'pos' : 'neg'}>{t.ev >= 0 ? '+' : ''}{pct(t.ev)}</b></div>
-            {weakest && t.n > 1 && <div><span>Maillon faible</span><b className="ellip">{weakest.short || weakest.pick} ({pct(weakest.prob)})</b></div>}
+            {weakest && t.n > 1 && <div><span>Maillon faible</span><b className="ellip">{weakest.pick} ({pct(weakest.prob)})</b></div>}
           </div>
 
           <div className="slip-stake">
@@ -167,12 +167,8 @@ export default function Coupon() {
 
   return (
     <>
-      <aside className={`side ${s.open ? 'open' : ''}`}>{body}</aside>
+      <aside className={`side glass ${s.open ? 'open' : ''}`}>{body}</aside>
       {s.open && <div className="scrim" onClick={() => s.setOpen(false)} />}
-      <button className="slip-bar" onClick={() => s.setOpen(true)}>
-        <span>Coupon <b>{t.n}</b></span>
-        {t.n > 0 && <span>Cote <b>{num(t.odds)}</b> · {pct(t.prob)}</span>}
-      </button>
       {s.flash && <div className="toast" role="status">{s.flash.text}</div>}
     </>
   );

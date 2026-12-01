@@ -99,3 +99,10 @@ export function confidence(prob) {
   if (prob >= 0.25) return { label: 'Risqué', tone: 'low' };
   return { label: 'Très risqué', tone: 'vlow' };
 }
+
+// Frontière : pour une série de cotes, la meilleure probabilité atteignable.
+export const FRONTIER = [1.3, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4, 5, 6, 8, 10];
+export function frontierPoint(legs, target, opts = {}) {
+  const c = findCombo(legs, target, opts);
+  return c && c.exact ? { target, combo: c } : { target, combo: c || null };
+}
